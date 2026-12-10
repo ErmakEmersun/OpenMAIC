@@ -195,9 +195,14 @@ export function educationYarhAuthFromEnvironment(): ReturnType<
   const jwksUrl = new URL(jwksValue);
   if (
     issuerUrl.protocol !== 'https:' ||
+    issuerUrl.username ||
+    issuerUrl.password ||
+    issuerUrl.search ||
+    issuerUrl.hash ||
     jwksUrl.protocol !== 'https:' ||
     jwksUrl.username ||
     jwksUrl.password ||
+    jwksUrl.search ||
     jwksUrl.hash
   ) {
     throw new Error('Education Yarh issuer and JWKS endpoint must use HTTPS.');
