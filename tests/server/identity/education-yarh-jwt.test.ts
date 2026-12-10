@@ -136,7 +136,7 @@ describe('Education Yarh owner authentication', () => {
       channel: 'education-yarh-jwt',
     });
     expect(result.principal.roles.size).toBe(0);
-    expect(auth.method.describeStoredOwner(result.principal.ownerId)).toEqual({ kind: 'user' });
+    expect(auth.method.describeStoredOwner?.(result.principal.ownerId)).toEqual({ kind: 'user' });
   });
 
   it('keeps different learners and courses in separate owner partitions', async () => {
