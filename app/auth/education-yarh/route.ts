@@ -3,6 +3,7 @@ import {
   educationYarhAuthFromEnvironment,
   isEducationYarhAuthEnabled,
   isInvalidEducationYarhAssertion,
+  type EducationYarhIdentity,
 } from '@/lib/server/identity/host/education-yarh-jwt';
 
 const GRANT_CODE = /^[A-Za-z0-9_-]{40,128}$/;
@@ -107,7 +108,7 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const auth = educationYarhAuthFromEnvironment();
-    let identity;
+    let identity: EducationYarhIdentity;
     try {
       identity = await auth.verify(assertion);
     } catch (error) {
