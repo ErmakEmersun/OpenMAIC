@@ -24,17 +24,19 @@ let signingKey: KeyLike;
 let secondSigningKey: KeyLike;
 let auth: ReturnType<typeof createEducationYarhAuth>;
 
+type SignedAssertionOptions = {
+  issuer?: string;
+  audience?: string;
+  subject?: string;
+  key?: KeyLike;
+  issuedAt?: number;
+  notBefore?: number;
+  expiration?: number;
+};
+
 async function signedAssertion(
   claims: Record<string, unknown> = {},
-  options: {
-    issuer?: string;
-    audience?: string;
-    subject?: string;
-    key?: KeyLike;
-    issuedAt?: number;
-    notBefore?: number;
-    expiration?: number;
-  } = {},
+  options: SignedAssertionOptions = {},
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   return new SignJWT({
@@ -149,35 +151,48 @@ describe('Education Yarh owner authentication', () => {
     expect(first.ownerId).not.toBe(third.ownerId);
   });
 
-  it.each([
-    ['wrong issuer', {}, { issuer: 'https://attacker.example.invalid' }],
-    ['wrong audience', {}, { audience: 'another-service' }],
-    ['expired assertion', {}, {
-      issuedAt: Math.floor(Date.now() / 1000) - 600,
-      notBefore: Math.floor(Date.now() / 1000) - 600,
-      expiration: Math.floor(Date.now() / 1000) - 300,
-    }],
-    ['future not-before', {}, {
-      notBefore: Math.floor(Date.now() / 1000) + 600,
-    }],
-    ['invalid signature', {}, { key: undefined }],
-  ])('rejects %s', async (label, claims, options) => {
-    let assertion: string;
-    if (label === 'invalid signature') {
-      assertion = await signedAssertion(claims, { ...options, key: secondSigningKey });
-    } else {
-      assertion = await signedAssertion(claims, options);
-    }
+  const rejectedTokens: Array<{
+    label: string;
+    claims?: Record<string, unknown>;
+    options?: SignedAssertionOptions;
+  }> = [
+    { label: 'wrong issuer', options: { issuer: 'https://attacker.example.invalid' } },
+    { label: 'wrong audience', options: { audience: 'another-service' } },
+    {
+      label: 'expired assertion',
+      options: {
+        issuedAt: Math.floor(Date.now() / 1000) - 600,
+        notBefore: Math.floor(Date.now() / 1000) - 600,
+        expiration: Math.floor(Date.now() / 1000) - 300,
+      },
+    },
+    { label: 'future not-before', options: { notBefore: Math.floor(Date.now() / 1000) + 600 } },
+  ];
+
+  it.each(rejectedTokens)('rejects $label', async ({ claims = {}, options = {} }) => {
+    const assertion = await signedAssertion(claims, options);
     const result = await auth.method.authenticate(requestWithCookie(assertion));
     expect(result.status).toBe('invalid');
   });
 
-  it.each([
-    ['non-learner role', { role: 'admin' }],
-    ['non-opaque subject', {}, { subject: 'learner@example.invalid' }],
-    ['non-opaque course', { course_id: 'COURSE-001' }],
-    ['unapproved return path', { return_path: 'https://attacker.invalid' }],
-  ])('rejects %s claims', async (_label, claims, options) => {
+  it('rejects a JWT with an invalid signature', async () => {
+    const assertion = await signedAssertion({}, { key: secondSigningKey });
+    const result = await auth.method.authenticate(requestWithCookie(assertion));
+    expect(result.status).toBe('invalid');
+  });
+
+  const invalidClaims: Array<{
+    label: string;
+    claims?: Record<string, unknown>;
+    options?: SignedAssertionOptions;
+  }> = [
+    { label: 'non-learner role', claims: { role: 'admin' } },
+    { label: 'non-opaque subject', options: { subject: 'learner@example.invalid' } },
+    { label: 'non-opaque course', claims: { course_id: 'COURSE-001' } },
+    { label: 'unapproved return path', claims: { return_path: 'https://attacker.invalid' } },
+  ];
+
+  it.each(invalidClaims)('rejects $label claims', async ({ claims = {}, options = {} }) => {
     const assertion = await signedAssertion(claims, options);
     const result = await auth.method.authenticate(requestWithCookie(assertion));
     expect(result.status).toBe('invalid');
