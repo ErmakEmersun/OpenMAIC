@@ -2,6 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/server/identity/host/education-yarh-jwt', () => ({
   EDUCATION_YARH_COOKIE: '__Host-education_yarh_session',
+  educationYarhAllowedOriginFromEnvironment: () => 'https://education.example.org',
+  educationYarhServiceConfigFromEnvironment: () => ({
+    apiUrl: new URL('https://education.example.org'),
+    apiKey: 'server-only-key',
+    apiSecret: 'server-only-secret',
+  }),
   educationYarhAuthFromEnvironment: () => ({
     verify: async () => ({ ownerId: 'education-yarh:test', returnPath: '/classroom' }),
   }),
