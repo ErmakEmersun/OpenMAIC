@@ -1,6 +1,8 @@
 import {
   EDUCATION_YARH_COOKIE,
+  educationYarhAllowedOriginFromEnvironment,
   educationYarhAuthFromEnvironment,
+  educationYarhServiceConfigFromEnvironment,
   isEducationYarhAuthEnabled,
   isInvalidEducationYarhAssertion,
   type EducationYarhIdentity,
@@ -21,15 +23,6 @@ function json(body: Record<string, unknown>, status: number): Response {
   });
 }
 
-function allowedEducationOrigin(): string {
-  const configured = process.env.EDUCATION_YARH_ALLOWED_ORIGIN?.trim();
-  if (!configured) throw new Error('EDUCATION_YARH_ALLOWED_ORIGIN is not configured.');
-  const url = new URL(configured);
-  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-    throw new Error('EDUCATION_YARH_ALLOWED_ORIGIN must be a clean HTTPS origin.');
-  }
-  return url.origin;
-}
 
 /**
  * The Education Yarh portal submits a one-time grant as a top-level form POST.
@@ -41,7 +34,7 @@ export async function POST(request: Request): Promise<Response> {
   const requestUrl = new URL(request.url);
   let allowedOrigin: string;
   try {
-    allowedOrigin = allowedEducationOrigin();
+    allowedOrigin = educationYarhAllowedOriginFromEnvironment();
   } catch {
     return json({ error: 'Education Yarh sign-in is not configured.' }, 503);
   }
@@ -85,25 +78,7 @@ export async function POST(request: Request): Promise<Response> {
       return json({ error: 'Education Yarh sign-in is not enabled.' }, 404);
     }
 
-    const baseUrl = process.env.EDUCATION_YARH_API_BASE_URL?.trim();
-    const apiKey = process.env.EDUCATION_YARH_SERVICE_API_KEY;
-    const apiSecret = process.env.EDUCATION_YARH_SERVICE_API_SECRET;
-    if (!baseUrl || !apiKey || !apiSecret) {
-      throw new Error('Education Yarh service credentials are not configured.');
-    }
-
-    const apiUrl = new URL(baseUrl);
-    if (
-      apiUrl.protocol !== 'https:' ||
-      apiUrl.username ||
-      apiUrl.password ||
-      apiUrl.pathname !== '/' ||
-      apiUrl.search ||
-      apiUrl.hash
-    ) {
-      throw new Error('Education Yarh API base URL must use HTTPS.');
-    }
-
+    const { apiUrl, apiKey, apiSecret } = educationYarhServiceConfigFromEnvironment();
     const upstream = await fetch(new URL(EXCHANGE_PATH, apiUrl), {
       method: 'POST',
       headers: {
