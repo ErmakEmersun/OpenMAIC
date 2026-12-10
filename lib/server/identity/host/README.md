@@ -54,8 +54,11 @@ Configure the following server-side variables before enabling the feature:
   no application roles (only Frappe's implicit `All` role).
 - `EDUCATION_YARH_ISSUER` and `EDUCATION_YARH_AUDIENCE`: exact JWT claims.
 - `EDUCATION_YARH_JWKS_URL`: HTTPS URL of the Frappe public JWKS endpoint.
+- `OWNER_SINGLE_USER=false`: override the Docker Compose personal-installation default.
 - `OWNER_ANONYMOUS_PREMINT=false`: do not mint anonymous owner cookies for
   this deployment.
+- Leave `PERSISTENCE_SHARED_OWNER_ID` unset unless a shared-team method is
+  deliberately registered as the final owner-auth method.
 
 The adapter accepts only RS256, requires issuer, audience, subject, issued-at,
 not-before, expiry, jti, role, course_id and return_path claims, and accepts
