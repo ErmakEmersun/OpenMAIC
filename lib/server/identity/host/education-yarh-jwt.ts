@@ -176,11 +176,59 @@ export function isEducationYarhAuthEnabled(): boolean {
   return true;
 }
 
+/** Read the exact HTTPS origin permitted to submit launch forms. */
+export function educationYarhAllowedOriginFromEnvironment(): string {
+  const configured = process.env.EDUCATION_YARH_ALLOWED_ORIGIN?.trim();
+  if (!configured) throw new Error('EDUCATION_YARH_ALLOWED_ORIGIN is required.');
+  const url = new URL(configured);
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error('EDUCATION_YARH_ALLOWED_ORIGIN must be a clean HTTPS origin.');
+  }
+  return url.origin;
+}
+
+export interface EducationYarhServiceConfig {
+  apiUrl: URL;
+  apiKey: string;
+  apiSecret: string;
+}
+
+/** Read the server-only Frappe service endpoint and credentials. */
+export function educationYarhServiceConfigFromEnvironment(): EducationYarhServiceConfig {
+  const baseUrl = process.env.EDUCATION_YARH_API_BASE_URL?.trim();
+  const apiKey = process.env.EDUCATION_YARH_SERVICE_API_KEY?.trim();
+  const apiSecret = process.env.EDUCATION_YARH_SERVICE_API_SECRET?.trim();
+  if (!baseUrl || !apiKey || !apiSecret) {
+    throw new Error('Education Yarh API base URL and service credentials are required.');
+  }
+  const apiUrl = new URL(baseUrl);
+  if (
+    apiUrl.protocol !== 'https:' ||
+    apiUrl.username ||
+    apiUrl.password ||
+    apiUrl.pathname !== '/' ||
+    apiUrl.search ||
+    apiUrl.hash
+  ) {
+    throw new Error('Education Yarh API base URL must be a clean HTTPS origin.');
+  }
+  return { apiUrl, apiKey, apiSecret };
+}
+
 /** Read and validate the deployment's fixed issuer, audience and HTTPS JWKS URL. */
 export function educationYarhAuthFromEnvironment(): ReturnType<
   typeof createEducationYarhAuth
 > {
   if (environmentAuth) return environmentAuth;
+  educationYarhAllowedOriginFromEnvironment();
+  educationYarhServiceConfigFromEnvironment();
 
   const issuer = process.env.EDUCATION_YARH_ISSUER?.trim();
   const audience = process.env.EDUCATION_YARH_AUDIENCE?.trim();
