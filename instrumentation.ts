@@ -35,6 +35,19 @@ export async function register(): Promise<void> {
   // one line with the original message, anything else with its stack. The
   // rethrow is reached only where the exit is stubbed (tests).
   try {
+    const {
+      educationYarhAuthFromEnvironment,
+      isEducationYarhAuthEnabled,
+    } = await import('@/lib/server/identity/host/education-yarh-jwt');
+
+    if (isEducationYarhAuthEnabled()) {
+      const { configureOwnerAuthentication } = await import('@/lib/server/identity');
+      configureOwnerAuthentication({
+        methods: [educationYarhAuthFromEnvironment().method],
+        anonymousFallback: false,
+      });
+    }
+
     await validateBootConfiguration();
   } catch (error) {
     const { exitOnBootFailure } = await import('@/lib/server/boot-failure');
