@@ -37,6 +37,10 @@ export async function POST(request: Request): Promise<Response> {
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
     return json({ error: 'A JSON request body is required.' }, 415);
   }
+  const contentLength = Number(request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(contentLength) && contentLength > 8_192) {
+    return json({ error: 'Request body is too large.' }, 413);
+  }
 
   let body: unknown;
   try {
@@ -65,7 +69,14 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const apiUrl = new URL(baseUrl);
-    if (apiUrl.protocol !== 'https:' || apiUrl.username || apiUrl.password) {
+    if (
+      apiUrl.protocol !== 'https:' ||
+      apiUrl.username ||
+      apiUrl.password ||
+      apiUrl.pathname !== '/' ||
+      apiUrl.search ||
+      apiUrl.hash
+    ) {
       throw new Error('Education Yarh API base URL must use HTTPS.');
     }
 
