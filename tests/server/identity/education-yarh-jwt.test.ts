@@ -185,6 +185,12 @@ describe('Education Yarh owner authentication', () => {
 
   it('distinguishes invalid assertions from a JWKS infrastructure failure', async () => {
     const assertion = await signedAssertion({}, { key: secondSigningKey });
-    await expect(auth.verify(assertion)).rejects.toSatisfy(isInvalidEducationYarhAssertion);
+    let caught: unknown;
+    try {
+      await auth.verify(assertion);
+    } catch (error) {
+      caught = error;
+    }
+    expect(isInvalidEducationYarhAssertion(caught)).toBe(true);
   });
 });
