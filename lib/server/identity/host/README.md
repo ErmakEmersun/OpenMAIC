@@ -33,8 +33,10 @@ The supported browser flow is:
 
 1. The learner starts in Education Yarh and receives a one-time grant (never a
    JWT) from the Frappe launch endpoint.
-2. The browser sends that grant in the JSON body of a same-origin POST to
-   `/auth/education-yarh`. It must not be placed in a URL, fragment, or log.
+2. The browser submits that grant in the body of a top-level HTML form POST to
+   `/auth/education-yarh`. The exact HTTPS Education Yarh origin is allowlisted;
+   the grant is never placed in a URL, fragment, or log. A top-level form
+   navigation avoids cross-site CORS cookie restrictions.
 3. This route exchanges the grant with Frappe using the server-only API key and
    secret. It verifies the returned RS256 assertion against the configured
    HTTPS JWKS endpoint and sets a five-minute `__Host-` HttpOnly, Secure,
@@ -48,6 +50,7 @@ The supported browser flow is:
 
 Configure the following server-side variables before enabling the feature:
 
+- `EDUCATION_YARH_ALLOWED_ORIGIN`: exact HTTPS origin of the Education Yarh portal that may submit launch forms.
 - `EDUCATION_YARH_API_BASE_URL`: HTTPS origin of the Frappe Education Yarh site.
 - `EDUCATION_YARH_SERVICE_API_KEY` and
   `EDUCATION_YARH_SERVICE_API_SECRET`: a dedicated Frappe API identity with
