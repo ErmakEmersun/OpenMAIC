@@ -50,11 +50,13 @@ describe('Education Yarh launch callback', () => {
     expect(cookie).toContain('Path=/');
 
     expect(fetchMock).toHaveBeenCalledOnce();
-    const [url, options] = fetchMock.mock.calls[0];
+    const [url, options] = fetchMock.mock.calls[0] as [RequestInfo | URL, RequestInit];
     expect(String(url)).toBe(
       'https://education.example.invalid/api/method/education.api.openmaic.exchange_launch_grant',
     );
-    expect(options.headers.Authorization).toBe('token server-only-key:server-only-secret');
+    expect(new Headers(options.headers).get('authorization')).toBe(
+      'token server-only-key:server-only-secret',
+    );
     expect(options.body).toBe(JSON.stringify({ grant_code: 'A'.repeat(43) }));
   });
 
