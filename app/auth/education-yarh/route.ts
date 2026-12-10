@@ -21,37 +21,61 @@ function json(body: Record<string, unknown>, status: number): Response {
   });
 }
 
+function allowedEducationOrigin(): string {
+  const configured = process.env.EDUCATION_YARH_ALLOWED_ORIGIN?.trim();
+  if (!configured) throw new Error('EDUCATION_YARH_ALLOWED_ORIGIN is not configured.');
+  const url = new URL(configured);
+  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('EDUCATION_YARH_ALLOWED_ORIGIN must be a clean HTTPS origin.');
+  }
+  return url.origin;
+}
+
 /**
- * Browser posts the one-time grant in the body. The service credential and
- * signed assertion stay server-side; only an HttpOnly session cookie is set.
+ * The Education Yarh portal submits a one-time grant as a top-level form POST.
+ * This avoids putting the grant in a URL or relying on third-party CORS cookies.
+ * The exact portal origin is allowlisted; the assertion and service credentials
+ * remain server-side and only an HttpOnly session cookie reaches the browser.
  */
 export async function POST(request: Request): Promise<Response> {
   const requestUrl = new URL(request.url);
-  if (request.headers.get('origin') !== requestUrl.origin) {
-    return json({ error: 'Invalid request origin.' }, 403);
+  let allowedOrigin: string;
+  try {
+    allowedOrigin = allowedEducationOrigin();
+  } catch {
+    return json({ error: 'Education Yarh sign-in is not configured.' }, 503);
   }
+
+  if (request.headers.get('origin') !== allowedOrigin) {
+    return json({ error: 'The sign-in origin is not allowed.' }, 403);
+  }
+
   const fetchSite = request.headers.get('sec-fetch-site');
-  if (fetchSite && fetchSite !== 'same-origin') {
-    return json({ error: 'Cross-origin requests are not accepted.' }, 403);
+  if (fetchSite && !['cross-site', 'same-site', 'same-origin'].includes(fetchSite)) {
+    return json({ error: 'This sign-in navigation is not accepted.' }, 403);
   }
-  if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
-    return json({ error: 'A JSON request body is required.' }, 415);
+  const fetchMode = request.headers.get('sec-fetch-mode');
+  const fetchDest = request.headers.get('sec-fetch-dest');
+  if ((fetchMode && fetchMode !== 'navigate') || (fetchDest && fetchDest !== 'document')) {
+    return json({ error: 'A top-level sign-in navigation is required.' }, 403);
+  }
+
+  const contentType = request.headers.get('content-type')?.toLowerCase() ?? '';
+  if (!contentType.includes('application/x-www-form-urlencoded')) {
+    return json({ error: 'A form POST is required.' }, 415);
   }
   const contentLength = Number(request.headers.get('content-length') ?? '0');
   if (Number.isFinite(contentLength) && contentLength > 8_192) {
     return json({ error: 'Request body is too large.' }, 413);
   }
 
-  let body: unknown;
+  let grantCode: FormDataEntryValue | null;
   try {
-    body = await request.json();
+    const form = await request.formData();
+    grantCode = form.get('grant_code');
   } catch {
-    return json({ error: 'Invalid request body.' }, 400);
+    return json({ error: 'Invalid sign-in form.' }, 400);
   }
-  const grantCode =
-    body && typeof body === 'object' && 'grant_code' in body
-      ? (body as { grant_code?: unknown }).grant_code
-      : undefined;
   if (typeof grantCode !== 'string' || !GRANT_CODE.test(grantCode)) {
     return json({ error: 'The launch code is invalid or expired.' }, 400);
   }
@@ -138,18 +162,17 @@ export async function POST(request: Request): Promise<Response> {
       'Max-Age=300',
     ].join('; ');
 
-    return Response.json(
-      { ok: true, return_path: identity.returnPath },
-      {
-        headers: {
-          'Set-Cookie': cookie,
-          'Cache-Control': 'no-store',
-          Pragma: 'no-cache',
-          'Referrer-Policy': 'no-referrer',
-          'X-Content-Type-Options': 'nosniff',
-        },
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: new URL(identity.returnPath, requestUrl.origin).toString(),
+        'Set-Cookie': cookie,
+        'Cache-Control': 'no-store',
+        Pragma: 'no-cache',
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff',
       },
-    );
+    });
   } catch {
     // Do not log or return credentials, grant codes, assertions or upstream bodies.
     return json({ error: 'Education Yarh sign-in is temporarily unavailable.' }, 503);
