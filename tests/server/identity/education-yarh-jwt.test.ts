@@ -4,7 +4,6 @@ import {
   exportJWK,
   generateKeyPair,
   SignJWT,
-  type KeyLike,
 } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -20,15 +19,17 @@ const COURSE_A = `edu-course:${'b'.repeat(64)}`;
 const COURSE_B = `edu-course:${'c'.repeat(64)}`;
 
 let server: Server;
-let signingKey: KeyLike;
-let secondSigningKey: KeyLike;
+type TestPrivateKey = Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
+
+let signingKey: TestPrivateKey;
+let secondSigningKey: TestPrivateKey;
 let auth: ReturnType<typeof createEducationYarhAuth>;
 
 type SignedAssertionOptions = {
   issuer?: string;
   audience?: string;
   subject?: string;
-  key?: KeyLike;
+  key?: TestPrivateKey;
   issuedAt?: number;
   notBefore?: number;
   expiration?: number;
