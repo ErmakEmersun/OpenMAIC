@@ -18,8 +18,9 @@ afterEach(() => {
 });
 
 describe('Education Yarh launch callback', () => {
-  it('exchanges the one-time grant server-side and sets only an HttpOnly session cookie', async () => {
-    vi.stubEnv('EDUCATION_YARH_API_BASE_URL', 'https://education.example.invalid');
+  it('exchanges the one-time grant server-side and sets a secure session cookie', async () => {
+    vi.stubEnv('EDUCATION_YARH_ALLOWED_ORIGIN', 'https://education.example.org');
+    vi.stubEnv('EDUCATION_YARH_API_BASE_URL', 'https://education.example.org');
     vi.stubEnv('EDUCATION_YARH_SERVICE_API_KEY', 'server-only-key');
     vi.stubEnv('EDUCATION_YARH_SERVICE_API_SECRET', 'server-only-secret');
 
@@ -32,15 +33,18 @@ describe('Education Yarh launch callback', () => {
       new Request('https://openmaic.example/auth/education-yarh', {
         method: 'POST',
         headers: {
-          origin: 'https://openmaic.example',
-          'content-type': 'application/json',
+          origin: 'https://education.example.org',
+          'sec-fetch-site': 'cross-site',
+          'sec-fetch-mode': 'navigate',
+          'sec-fetch-dest': 'document',
+          'content-type': 'application/x-www-form-urlencoded',
         },
-        body: JSON.stringify({ grant_code: 'A'.repeat(43) }),
+        body: new URLSearchParams({ grant_code: 'A'.repeat(43) }),
       }),
     );
 
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, return_path: '/classroom' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('https://openmaic.example/classroom');
     const cookie = response.headers.get('set-cookie') ?? '';
     expect(cookie).toContain('__Host-education_yarh_session=signed.jwt.assertion');
     expect(cookie).toContain('HttpOnly');
@@ -48,11 +52,12 @@ describe('Education Yarh launch callback', () => {
     expect(cookie).toContain('SameSite=Lax');
     expect(cookie).toContain('Max-Age=300');
     expect(cookie).toContain('Path=/');
+    expect(await response.text()).toBe('');
 
     expect(fetchMock).toHaveBeenCalledOnce();
     const [url, options] = fetchMock.mock.calls[0] as [RequestInfo | URL, RequestInit];
     expect(String(url)).toBe(
-      'https://education.example.invalid/api/method/education.api.openmaic.exchange_launch_grant',
+      'https://education.example.org/api/method/education.api.openmaic.exchange_launch_grant',
     );
     expect(new Headers(options.headers).get('authorization')).toBe(
       'token server-only-key:server-only-secret',
@@ -60,7 +65,8 @@ describe('Education Yarh launch callback', () => {
     expect(options.body).toBe(JSON.stringify({ grant_code: 'A'.repeat(43) }));
   });
 
-  it('refuses cross-origin requests before contacting Education Yarh', async () => {
+  it('refuses origins other than the configured Education Yarh site', async () => {
+    vi.stubEnv('EDUCATION_YARH_ALLOWED_ORIGIN', 'https://education.example.org');
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
@@ -69,9 +75,9 @@ describe('Education Yarh launch callback', () => {
         method: 'POST',
         headers: {
           origin: 'https://attacker.example',
-          'content-type': 'application/json',
+          'content-type': 'application/x-www-form-urlencoded',
         },
-        body: JSON.stringify({ grant_code: 'A'.repeat(43) }),
+        body: new URLSearchParams({ grant_code: 'A'.repeat(43) }),
       }),
     );
 
@@ -80,6 +86,7 @@ describe('Education Yarh launch callback', () => {
   });
 
   it('rejects malformed grants before making an upstream request', async () => {
+    vi.stubEnv('EDUCATION_YARH_ALLOWED_ORIGIN', 'https://education.example.org');
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
@@ -87,10 +94,10 @@ describe('Education Yarh launch callback', () => {
       new Request('https://openmaic.example/auth/education-yarh', {
         method: 'POST',
         headers: {
-          origin: 'https://openmaic.example',
-          'content-type': 'application/json',
+          origin: 'https://education.example.org',
+          'content-type': 'application/x-www-form-urlencoded',
         },
-        body: JSON.stringify({ grant_code: 'not-a-grant' }),
+        body: new URLSearchParams({ grant_code: 'not-a-grant' }),
       }),
     );
 
